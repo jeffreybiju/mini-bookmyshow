@@ -1,0 +1,44 @@
+version: '3.8'
+
+services:
+
+  mongodb:
+    image: mongo:latest
+    container_name: booking_mongodb
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+    networks:
+      - booking_net
+
+  backend:
+    build: ./backend
+    container_name: booking_backend
+    ports:
+      - "8000:8000"
+    environment:
+      - MONGO_URL=mongodb://mongodb:27017
+      - DB_NAME=seat_booking_db
+      - JWT_SECRET=mini-bookmyshow-local-secret
+    depends_on:
+      - mongodb
+    volumes:
+      - ./backend:/app
+    networks:
+      - booking_net
+
+  frontend:
+    build: ./frontend
+    container_name: booking_frontend
+    ports:
+      - "3000:3000"
+    networks:
+      - booking_net
+
+volumes:
+  mongo_data:
+
+networks:
+  booking_net:
+    driver: bridge

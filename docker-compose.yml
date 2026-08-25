@@ -1,0 +1,81 @@
+version: '3.8'
+
+networks:
+  app-network:
+    driver: bridge
+
+services:
+  mongo:
+    image: mongo:latest
+    container_name: mongo_db
+    restart: always
+    networks:
+      - app-network
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  auth_service:
+    build:
+      context: ./services/auth
+    container_name: auth_microservice
+    restart: always
+    environment:
+      - MONGO_URI=mongodb://mongo:27017/booking_db
+      - JWT_SECRET=${JWT_SECRET}
+      - JWT_REFRESH_SECRET=${JWT_REFRESH_SECRET}
+      - COOKIE_SECURE=${COOKIE_SECURE}
+    networks:
+      - app-network
+    depends_on:
+      mongo:
+        condition: service_healthy
+
+  booking_service:
+    build:
+      context: ./services/booking
+    container_name: booking_microservice
+    restart: always
+    environment:
+      - MONGO_URI=mongodb://mongo:27017/booking_db
+    networks:
+      - app-network
+    depends_on:
+      mongo:
+        condition: service_healthy
+
+  gateway:
+    build:
+      context: ./gateway
+    container_name: api_gateway
+    restart: always
+    ports:
+      - "8000:8000"  # EXPOSED TO HOST
+    environment:
+      - JWT_SECRET=${JWT_SECRET}
+      - AUTH_SERVICE_URL=http://auth_service:8001
+      - BOOKING_SERVICE_URL=http://booking_service:8002
+    networks:
+      - app-network
+    depends_on:
+      - auth_service
+      - booking_service
+
+  frontend:
+    build:
+      context: ./frontend
+    container_name: react_frontend
+    restart: always
+    ports:
+      - "3000:3000"  # EXPOSED TO HOST
+    networks:
+      - app-network
+    depends_on:
+      - gateway
+
+volumes:
+  mongo_data:
